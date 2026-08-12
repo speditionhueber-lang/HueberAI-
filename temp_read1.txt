@@ -1,0 +1,300 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Mail, 
+  Calendar as CalendarIcon, 
+  Inbox, 
+  Send, 
+  FileText, 
+  Trash2, 
+  Plus, 
+  RefreshCw, 
+  Search, 
+  CheckCircle, 
+  User, 
+  Clock, 
+  MapPin, 
+  Paperclip, 
+  LogOut, 
+  Sparkles, 
+  ExternalLink,
+  ChevronLeft,
+  ChevronRight,
+  Filter,
+  AlertCircle,
+  Building,
+  Check,
+  Tag,
+  ShieldCheck,
+  Activity,
+  Wrench,
+  Server,
+  Globe,
+  Key,
+  LayoutGrid,
+  List,
+  ShieldAlert,
+  AlertTriangle,
+  Copy
+} from 'lucide-react';
+import { useCustomer } from '@/src/contexts/customer-context';
+import type { Customer } from '@/lib/types';
+
+export type EmailCategoryType = 'Kundenanfragen' | 'Sonstige' | 'Junk' | 'Anfrage' | 'Auftrag' | 'Rechnung' | 'Allgemein';
+
+export interface EmailMessage {
+  id: string;
+  folder: 'inbox' | 'sent' | 'drafts' | 'trash';
+  senderName: string;
+  senderEmail: string;
+  recipientEmail: string;
+  subject: string;
+  body: string;
+  timestamp: string;
+  isRead: boolean;
+  category?: EmailCategoryType;
+  customerId?: string;
+  hasAttachment?: boolean;
+}
+
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  startDate: string; // YYYY-MM-DD
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+  location?: string;
+  description?: string;
+  category: 'Umzug' | 'Besichtigung' | 'Büro' | 'Wartung';
+  customerId?: string;
+}
+
+/**
+ * Automatischer KI-E-Mail-Klassifizierer
+ * Analysiert jede neue E-Mail und ordnet sie in eine von drei Hauptkategorien ein:
+ * 1. Kundenanfragen (Umzug, Angebot, Besichtigung, Preis, Transport, Lagerung, Fracht)
+ * 2. Sonstige (Rechnungen, Systembenachrichtigungen, interne Mails)
+ * 3. Junk (Spam, Newsletter, Werbe-Angebote, Unaufgeforderte Promotion)
+ */
+export function normalizeEmailCategory(
+  cat?: string,
+  subject: string = '',
+  body: string = '',
+  senderName: string = '',
+  senderEmail: string = ''
+): 'Kundenanfragen' | 'Sonstige' | 'Junk' {
+  if (cat === 'Junk') return 'Junk';
+  if (cat === 'Kundenanfragen' || cat === 'Anfrage' || cat === 'Auftrag') return 'Kundenanfragen';
+  if (cat === 'Sonstige' || cat === 'Allgemein' || cat === 'Rechnung') return 'Sonstige';
+
+  const text = `${subject} ${body} ${senderName} ${senderEmail}`.toLowerCase();
+
+  // 1. Junk / Spam Erkennung
+  const junkPatterns = /viagra|casino|krypto|bitcoin|lotterie|gewinnspiel|100% gratis|sie haben gewonnen|abmelden|unsubscribe|newsletter|promo|discount|rabattaktion|seo-service|linkbuilding|marketing angebot|schnelles geld|spam|gewinnen|exklusiv angebot|werbeangebot|werbung|sonderangebot/i;
+  if (junkPatterns.test(text)) {
+    return 'Junk';
+  }
+
+  // 2. Kundenanfragen (Umzug, Transporte & Speditionsaufträge) Erkennung
+  const inquiryPatterns = /anfrage|angebot|umzug|besichtigung|kostenvoranschlag|preis|möbel|transport|einlagerung|lager|umzugsangebot|termin|besichtigungstermin|hall|innsbruck|tirol|ladung|fracht|kapazität|auftrag|buchen|anfragen|neue anfrage|anfrageformular|umzugsplanung|klavier|umzugsberatung|möbelmontage|lkw|container/i;
+  if (inquiryPatterns.test(text)) {
+    return 'Kundenanfragen';
+  }
+
+  // 3. Standard zu Sonstige
+  return 'Sonstige';
+}
+
+const DEFAULT_EMAILS: EmailMessage[] = [
+  {
+    id: 'mail-1',
+    folder: 'inbox',
+    senderName: 'Dr. Thomas Berger',
+    senderEmail: 't.berger@med-innsbruck.at',
+    recipientEmail: 'office@spedition-hueber.at',
+    subject: 'Anfrage Umzug 4-Zimmer-Wohnung Innsbruck nach Hall',
+    body: 'Sehr geehrte Spedition Hueber,\n\nwir planen unseren Umzug für Mitte nächsten Monats von Innsbruck (Saggen) nach Hall in Tirol. Es handelt sich um ca. 85 m² Wohnfläche inklusive Einbauküche und ein Klavier im 2. Stock ohne Aufzug.\n\nKönnen Sie uns hierfür ein unverbindliches Orientierungsangebot erstellen?\n\nMit freundlichen Grüßen,\nDr. Thomas Berger',
+    timestamp: '2026-07-29T14:30:00Z',
+    isRead: false,
+    category: 'Kundenanfragen'
+  },
+  {
+    id: 'mail-2',
+    folder: 'inbox',
+    senderName: 'Sabine Gruber',
+    senderEmail: 'sabine.gruber@tirol-immo.at',
+    recipientEmail: 'office@spedition-hueber.at',
+    subject: 'Bestätigung Besichtigungstermin Büroauflösung',
+    body: 'Hallo Herr Hueber,\n\nvielen Dank für das angenehme Telefonat. Wir bestätigen den Besichtigungstermin am kommenden Freitag um 09:30 Uhr in unserer Filiale Innsbruck Wilten.\n\nBitte bringen Sie die Liste für die Möbelmontage mit.\n\nBeste Grüße,\nSabine Gruber',
+    timestamp: '2026-07-29T10:15:00Z',
+    isRead: true,
+    category: 'Kundenanfragen'
+  },
+  {
+    id: 'mail-3',
+    folder: 'inbox',
+    senderName: 'Buchhaltung Kufstein Logistik',
+    senderEmail: 'rechnungen@kufstein-logistik.at',
+    recipientEmail: 'office@spedition-hueber.at',
+    subject: 'Zahlungsbestätigung Rechnung RE-2026-089',
+    body: 'Sehr geehrtes Hueber-Team,\n\ndie Rechnung RE-2026-089 über 1.450,00 EUR wurde heute per Banküberweisung beglichen.\n\nVielen Dank für die professionelle Durchführung des Spezialtransports.\n\nMit freundlichen Grüßen,\nFinanzabteilung',
+    timestamp: '2026-07-28T16:45:00Z',
+    isRead: true,
+    category: 'Sonstige'
+  },
+  {
+    id: 'mail-4',
+    folder: 'sent',
+    senderName: 'Spedition Hueber Office',
+    senderEmail: 'office@spedition-hueber.at',
+    recipientEmail: 't.berger@med-innsbruck.at',
+    subject: 'Re: Anfrage Umzug 4-Zimmer-Wohnung Innsbruck nach Hall',
+    body: 'Sehr geehrter Herr Dr. Berger,\n\nvielen Dank für Ihre Anfrage! Wir haben Ihr Orientierungsangebot sowie den geschätzten Zeitwert erstellt. Sie finden das Angebot im Anhang.\n\nFür Rückfragen stehen wir Ihnen jederzeit gerne zur Verfügung.\n\nMit freundlichen Grüßen,\nSpedition Hueber GmbH',
+    timestamp: '2026-07-29T15:00:00Z',
+    isRead: true,
+    category: 'Kundenanfragen',
+    hasAttachment: true
+  },
+  {
+    id: 'mail-5',
+    folder: 'inbox',
+    senderName: 'Global Marketing & SEO Partner',
+    senderEmail: 'promo@marketing-deals-online.com',
+    recipientEmail: 'office@spedition-hueber.at',
+    subject: 'Sonderangebot: 50% Rabatt auf Google SEO & Neukunden-Leads',
+    body: 'Sehr geehrte Damen und Herren,\n\nsichern Sie sich jetzt Platz 1 bei Google für Umzüge in Tirol! 50% Rabatt für Erstkunden. Kein Aufwand, garantierte Neukunden.\n\nKlicken Sie hier um das Angebot einzulösen.',
+    timestamp: '2026-07-30T08:12:00Z',
+    isRead: false,
+    category: 'Junk'
+  },
+  {
+    id: 'mail-6',
+    folder: 'inbox',
+    senderName: 'ASFINAG Mautservice',
+    senderEmail: 'no-reply@asfinag.at',
+    recipientEmail: 'office@spedition-hueber.at',
+    subject: 'GO-Maut Monatsabrechnung Juli 2026 bereit',
+    body: 'Sehr geehrte Kunden,\n\nIhre neue GO-Maut Abrechnung für den Abrechnungszeitraum Juli 2026 steht ab sofort im ASFINAG Self-Service Portal zum Download bereit.',
+    timestamp: '2026-07-30T07:45:00Z',
+    isRead: true,
+    category: 'Sonstige'
+  }
+];
+
+export function MailKalenderTab() {
+  const { customers, setActiveCustomer } = useCustomer();
+
+  // Active view: 'mail' or 'calendar'
+  const [activeSubView, setActiveSubView] = useState<'mail' | 'calendar'>('mail');
+
+  // Outlook Connection State
+  const [account, setAccount] = useState<{ email: string; name: string; connectedAt: string } | null>(() => {
+    const saved = localStorage.getItem('outlook_account_connection');
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) {}
+    }
+    return {
+      email: 'office@spedition-hueber.at',
+      name: 'Spedition Hueber (Outlook / MS 365)',
+      connectedAt: '2026-07-01'
+    };
+  });
+
+  const [showLoginModal, setShowLoginModal] = useState(false);
+  const [loginEmailInput, setLoginEmailInput] = useState('office@spedition-hueber.at');
+
+  // Email state
+  const [emails, setEmails] = useState<EmailMessage[]>(() => {
+    const saved = localStorage.getItem('outlook_emails_list');
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) {}
+    }
+    return DEFAULT_EMAILS;
+  });
+
+  const [activeFolder, setActiveFolder] = useState<'inbox' | 'sent' | 'drafts' | 'trash'>('inbox');
+  const [selectedEmailId, setSelectedEmailId] = useState<string | null>('mail-1');
+  const [emailSearch, setEmailSearch] = useState('');
+  const [showComposeModal, setShowComposeModal] = useState(false);
+
+  // Auto-Categorization & Column Board View States
+  const [selectedCategoryTab, setSelectedCategoryTab] = useState<'all' | 'Kundenanfragen' | 'Sonstige' | 'Junk'>('all');
+  const [emailViewMode, setEmailViewMode] = useState<'list' | 'columns'>('list');
+
+  // New Email Form
+  const [composeTo, setComposeTo] = useState('');
+  const [composeSubject, setComposeSubject] = useState('');
+  const [composeBody, setComposeBody] = useState('');
+  const [composeCategory, setComposeCategory] = useState<EmailCategoryType>('Kundenanfragen');
+  const [isSendingMail, setIsSendingMail] = useState(false);
+  const [mailSentSuccess, setMailSentSuccess] = useState(false);
+
+  // Calendar State
+  const [calendarMonth, setCalendarMonth] = useState<Date>(new Date(2026, 6, 1)); // July 2026
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>(() => {
+    const saved = localStorage.getItem('outlook_calendar_events');
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) {}
+    }
+    return [
+      {
+        id: 'cal-1',
+        title: 'Umzug Dr. Berger (Innsbruck -> Hall)',
+        startDate: '2026-07-30',
+        startTime: '08:00',
+        endTime: '14:00',
+        location: 'Saggenstraße 12, 6020 Innsbruck',
+        category: 'Umzug',
+        description: '4-Zimmer-Wohnung, 85m³, 3 Mann + LKW 7.5t'
+      },
+      {
+        id: 'cal-2',
+        title: 'Besichtigung Büroauflösung Immo Tirol',
+        startDate: '2026-07-31',
+        startTime: '09:30',
+        endTime: '11:00',
+        location: 'Wilten, Leopoldstraße 4, Innsbruck',
+        category: 'Besichtigung'
+      },
+      {
+        id: 'cal-3',
+        title: 'LKW Fuhrpark Wartung & Pickerl',
+        startDate: '2026-08-04',
+        startTime: '07:30',
+        endTime: '12:00',
+        location: 'Werkstatt Rum',
+        category: 'Wartung'
+      }
+    ];
+  });
+
+  const [showNewEventModal, setShowNewEventModal] = useState(false);
+  const [newEventTitle, setNewEventTitle] = useState('');
+  const [newEventDate, setNewEventDate] = useState('2026-07-30');
+  const [newEventStartTime, setNewEventStartTime] = useState('09:00');
+  const [newEventEndTime, setNewEventEndTime] = useState('11:00');
+  const [newEventLocation, setNewEventLocation] = useState('');
+  const [newEventCategory, setNewEventCategory] = useState<'Umzug' | 'Besichtigung' | 'Büro' | 'Wartung'>('Umzug');
+  const [newEventDesc, setNewEventDesc] = useState('');
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+
+  // Sync state
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncSuccessMsg, setSyncSuccessMsg] = useState<string | null>(null);
+
+  // MS Graph API Token, Azure AD & Real Email State
+  const [msGraphToken, setMsGraphToken] = useState<string>(() => {
+    return localStorage.getItem('ms_graph_access_token') || '';
+  });
+  const [azureClientId, setAzureClientId] = useState<string>(() => {
+    return localStorage.getItem('azure_client_id') || '';
+  });
+  const [azureTenantId, setAzureTenantId] = useState<string>(() => {
+    return localStorage.getItem('azure_tenant_id') || 'common';
+  });
+  const [showAddRealEmailModal, setShowAddRealEmailModal] = useState(false);
+  const [realEmailSenderName, setRealEmailSenderName] = useState('');
+  const [realEmailSenderEmail, setRealEmailSenderEmail] = useState('');
+  const [realEmailSubject, setRealEmailSubject] = useState('');
+  const [realEmailBody, setRealEmailBody] = useState('');
